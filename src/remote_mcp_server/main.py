@@ -439,5 +439,10 @@ def delete_budget(category: str) -> dict:
         return {"status": "ok", "deleted_category": category}
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Run the FastMCP expense tracker server over HTTP."""
     mcp.run(transport="http", host="0.0.0.0", port=8000)
+
+
+if __name__ == "__main__":
+    main()
