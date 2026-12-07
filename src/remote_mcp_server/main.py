@@ -1,9 +1,45 @@
 from fastmcp import FastMCP
 import os
+import shutil
 import sqlite3
 import json
+import tempfile
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "expenses.db")
+
+def _is_writable_db_location(db_path: str) -> bool:
+    """Return True if both the parent directory and existing DB file allow writes."""
+    parent_dir = os.path.dirname(db_path)
+    try:
+        # SQLite requires directory write access for rollback journal/WAL files.
+        with tempfile.TemporaryFile(dir=parent_dir):
+            pass
+        if os.path.exists(db_path):
+            with open(db_path, "r+b"):
+                pass
+        return True
+    except OSError:
+        return False
+
+
+def _resolve_db_path() -> str:
+    """Use EXPENSES_DB_PATH if set, local expenses.db if writable, else /tmp/expenses.db."""
+    env_path = os.environ.get("EXPENSES_DB_PATH")
+    if env_path:
+        os.makedirs(os.path.dirname(os.path.abspath(env_path)), exist_ok=True)
+        return env_path
+
+    bundled_db = os.path.join(os.path.dirname(__file__), "expenses.db")
+    if _is_writable_db_location(bundled_db):
+        return bundled_db
+
+    tmp_db = os.path.join(tempfile.gettempdir(), "expenses.db")
+    if not os.path.exists(tmp_db) and os.path.exists(bundled_db):
+        # copyfile avoids preserving read-only permissions from container image layers.
+        shutil.copyfile(bundled_db, tmp_db)
+    return tmp_db
+
+
+DB_PATH = _resolve_db_path()
 CATEGORIES_PATH = os.path.join(os.path.dirname(__file__), "categories.json")
 
 mcp = FastMCP("expence tracker server")
